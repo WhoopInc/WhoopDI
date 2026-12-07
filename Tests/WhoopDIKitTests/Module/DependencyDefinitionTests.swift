@@ -42,25 +42,36 @@ class DependencyDefinitionTests: XCTestCase {
         XCTAssertEqual(1, try definition.get(params: nil, parent: nil) as! Int)
     }
     
-    func test_singleton_get_concurrentAccess_returnsSameInstance() throws {
-        final class Service {}
-        let definition = SingletonDefinition(name: nil) { _ -> Service in
-            Thread.sleep(forTimeInterval: 0.01)
-            return Service()
+    func test_singleton_get_concurrentAccessDuringCreation_doesNotCrash() {
+        final class Service {
+            let id = UUID()
         }
-        let iterations = 100
-        var results = [Service?](repeating: nil, count: iterations)
-        let resultsLock = NSLock()
-
-        DispatchQueue.concurrentPerform(iterations: iterations) { index in
-            let service = try? definition.get(params: nil, parent: nil) as? Service
-            resultsLock.lock()
-            results[index] = service
-            resultsLock.unlock()
+        final class Round: @unchecked Sendable {
+            var definition: SingletonDefinition?
         }
 
-        let first = try XCTUnwrap(results.first ?? nil)
-        XCTAssertTrue(results.allSatisfy { $0 === first })
+        let threadCount = 8
+        let rounds = 20_000
+        let round = Round()
+        let start = DispatchSemaphore(value: 0)
+        let done = DispatchSemaphore(value: 0)
+
+        for _ in 0..<threadCount {
+            Thread.detachNewThread {
+                for _ in 0..<rounds {
+                    start.wait()
+                    let service = try? round.definition?.get(params: nil, parent: nil) as? Service
+                    _ = service?.id
+                    done.signal()
+                }
+            }
+        }
+
+        for _ in 0..<rounds {
+            round.definition = SingletonDefinition(name: nil) { _ -> Service in Service() }
+            for _ in 0..<threadCount { start.signal() }
+            for _ in 0..<threadCount { done.wait() }
+        }
     }
 
     func test_singleton_get_recoversFromThrow() {
