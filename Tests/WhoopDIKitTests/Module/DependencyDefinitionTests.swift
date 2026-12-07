@@ -42,6 +42,27 @@ class DependencyDefinitionTests: XCTestCase {
         XCTAssertEqual(1, try definition.get(params: nil, parent: nil) as! Int)
     }
     
+    func test_singleton_get_concurrentAccess_returnsSameInstance() throws {
+        final class Service {}
+        let definition = SingletonDefinition(name: nil) { _ -> Service in
+            Thread.sleep(forTimeInterval: 0.01)
+            return Service()
+        }
+        let iterations = 100
+        var results = [Service?](repeating: nil, count: iterations)
+        let resultsLock = NSLock()
+
+        DispatchQueue.concurrentPerform(iterations: iterations) { index in
+            let service = try? definition.get(params: nil, parent: nil) as? Service
+            resultsLock.lock()
+            results[index] = service
+            resultsLock.unlock()
+        }
+
+        let first = try XCTUnwrap(results.first ?? nil)
+        XCTAssertTrue(results.allSatisfy { $0 === first })
+    }
+
     func test_singleton_get_recoversFromThrow() {
         let expectedError = DependencyError.createMissingDependencyError(missingDependency: ServiceKey(String.self),
                                                                          serviceDict: ServiceDictionary())

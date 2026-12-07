@@ -52,20 +52,15 @@ final class SingletonDefinition: DependencyDefinition {
     
     /// We need to use a locking mechanism in this version of get because we only want the singleton instance to get initialized exactly once.
     func get(params: Any?, parent: Container?) throws -> Any {
-        // Double checked locking - check first if we already have a value.
-        if let value = singletonValue {
-            return value
-        }
-        // Nope, no value - lock again and check one more time to make sure it wasn't set from another thread, before we locked.
         lock.lock()
         defer { lock.unlock() }
-        
+
         if let value = singletonValue {
             return value
         }
-        
-        singletonValue = try verifyNotNil(value: factory(params))
-        
-        return singletonValue! // The previous line ensures this isn't nil
+
+        let value = try verifyNotNil(value: factory(params))
+        singletonValue = value
+        return value
     }
 }
