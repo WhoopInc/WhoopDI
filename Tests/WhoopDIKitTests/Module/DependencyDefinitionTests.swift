@@ -42,6 +42,38 @@ class DependencyDefinitionTests: XCTestCase {
         XCTAssertEqual(1, try definition.get(params: nil, parent: nil) as! Int)
     }
     
+    func test_singleton_get_concurrentAccessDuringCreation_doesNotCrash() {
+        final class Service {
+            let id = UUID()
+        }
+        final class Round: @unchecked Sendable {
+            var definition: SingletonDefinition?
+        }
+
+        let threadCount = 8
+        let rounds = 20_000
+        let round = Round()
+        let start = DispatchSemaphore(value: 0)
+        let done = DispatchSemaphore(value: 0)
+
+        for _ in 0..<threadCount {
+            Thread.detachNewThread {
+                for _ in 0..<rounds {
+                    start.wait()
+                    let service = try? round.definition?.get(params: nil, parent: nil) as? Service
+                    _ = service?.id
+                    done.signal()
+                }
+            }
+        }
+
+        for _ in 0..<rounds {
+            round.definition = SingletonDefinition(name: nil) { _ -> Service in Service() }
+            for _ in 0..<threadCount { start.signal() }
+            for _ in 0..<threadCount { done.wait() }
+        }
+    }
+
     func test_singleton_get_recoversFromThrow() {
         let expectedError = DependencyError.createMissingDependencyError(missingDependency: ServiceKey(String.self),
                                                                          serviceDict: ServiceDictionary())
