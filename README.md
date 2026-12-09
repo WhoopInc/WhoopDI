@@ -148,6 +148,26 @@ class MyDITests: XCTestCase {
 }
 ```
 
+## Isolating Tests
+
+`WhoopDI.setup` replaces a container shared by the whole process, so tests which run concurrently can overwrite each other's dependencies. To give a test its own container, run it within `WhoopDI.withContainer`.
+
+```swift
+@Test func myFeature_usesMockService() async {
+    let container = Container(modules: [MyModule(), MyMockModule()])
+
+    await WhoopDI.withContainer(container) {
+        let myFeature: MyFeature = WhoopDI.inject()
+        // ...
+    }
+}
+```
+
+Within the closure, the static `inject` methods and `WhoopDIValidator` resolve against the supplied container. A few notes here:
+- The container is visible to child tasks and to `Task { }` created within the closure. It is not visible to `Task.detached` or to callbacks which run later on a dispatch queue.
+- `WhoopDI.setup` and `WhoopDI.removeAllDependencies` always act on the shared container, even within the closure.
+- Create new module instances for each container. Modules are not safe to share between containers which are created concurrently.
+
 # Building
 
 To build the project, you can use the following command:

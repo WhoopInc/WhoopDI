@@ -19,6 +19,11 @@ enum ContainerContext {
     /// This TaskLocal variable maintains the appropriate container reference
     /// during cross-container dependency injection scenarios.
     @TaskLocal static var currentContainer: SendableContainerWrapper?
+
+    /// The container which stands in for `WhoopDI.appContainer` within a `WhoopDI.withContainer` scope.
+    /// This is separate from `currentContainer` so that binding a scope does not change which container
+    /// a dependency definition resolves its sub-dependencies from.
+    @TaskLocal static var scopedContainer: SendableContainerWrapper?
     
     /// Executes the given operation with the specified container set as the current TaskLocal context.
     /// This utility method encapsulates the wrapper construction and ensures proper cleanup.
